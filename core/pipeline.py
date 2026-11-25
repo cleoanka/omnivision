@@ -12,6 +12,7 @@ main thread'de değildir; inference kendi thread'inde döner.
 from __future__ import annotations
 
 import base64
+import re
 import threading
 import time
 from collections import deque
@@ -35,6 +36,48 @@ from .modules import (
 )
 from .recorder import VideoRecorder, export_log, save_snapshot
 from .tracker import TrackTrails
+
+# /api/config üzerinden değiştirilebilen üst düzey anahtarlar. 'server' ve
+# 'export_dir' bilerek yok: API kimlik doğrulamasız ve config diske kalıcı
+# yazılıyor; export_dir değişirse snapshot/kayıt/log keyfi bir yola yazılır.
+RUNTIME_CONFIG_KEYS = frozenset(
+    {
+        "model",
+        "device",
+        "camera_index",
+        "inference_size",
+        "target_fps",
+        "confidence",
+        "iou",
+        "half_precision",
+        "frame_skip",
+        "jpeg_quality",
+        "modules",
+        "module_settings",
+    }
+)
+
+# Yalnız düz dosya adı: yol ayırıcı / URL yok. YOLO(model_name) yerel bir
+# yolu veya URL'yi torch pickle ile yükler -> keyfi kod çalıştırma/indirme.
+_MODEL_NAME_RE = re.compile(r"[A-Za-z0-9_.-]+\.pt")
+
+
+def validate_config_update(partial: Any) -> None:
+    """API'den gelen kısmi config'i doğrular; geçersizse ValueError fırlatır."""
+    if not isinstance(partial, dict):
+        raise ValueError("config güncellemesi bir nesne olmalı")
+    rejected = sorted(str(k) for k in partial if k not in RUNTIME_CONFIG_KEYS)
+    if rejected:
+        raise ValueError(
+            "API üzerinden değiştirilemeyen anahtar(lar): " + ", ".join(rejected)
+        )
+    if "model" in partial:
+        model = partial["model"]
+        if not isinstance(model, str) or not _MODEL_NAME_RE.fullmatch(model):
+            raise ValueError("model yalnız 'yolo26n.pt' gibi bir dosya adı olabilir")
+    for key in ("modules", "module_settings"):
+        if key in partial and not isinstance(partial[key], dict):
+            raise ValueError(f"'{key}' bir nesne olmalı")
 
 
 class Pipeline:
@@ -329,7 +372,11 @@ class Pipeline:
         self.class_filter = class_ids if class_ids else None
 
     def apply_config(self, partial: dict) -> dict:
-        """Runtime config güncellemesini ilgili bileşenlere yansıtır."""
+        """Runtime config güncellemesini ilgili bileşenlere yansıtır.
+
+        Geçersiz/izinsiz anahtarlarda diske yazmadan ValueError fırlatır.
+        """
+        validate_config_update(partial)
         merged = self.config.update(partial)
 
         if "confidence" in partial or "iou" in partial:

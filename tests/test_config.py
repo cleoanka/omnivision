@@ -2,7 +2,10 @@
 
 from pathlib import Path
 
+import pytest
+
 from core.config import Config
+from core.pipeline import validate_config_update
 
 SAMPLE = """
 model: yolo26x.pt
@@ -45,3 +48,20 @@ def test_update_persists_to_disk(tmp_path):
     cfg.update({"confidence": 0.5}, persist=True)
     reloaded = Config(path)
     assert reloaded.get("confidence") == 0.5
+
+
+def test_validate_config_update_allowlist():
+    validate_config_update({"confidence": 0.3, "modules": {"speed": True}})
+    validate_config_update({"model": "yolo26n.pt"})
+    for bad in (
+        {"export_dir": "/tmp/x"},
+        {"server": {"host": "0.0.0.0"}},
+        {"unknown_key": 1},
+        {"model": "../evil.pt"},
+        {"model": "/abs/path/model.pt"},
+        {"model": "https://example.com/m.pt"},
+        {"model": "model.pth"},
+        {"modules": "on"},
+    ):
+        with pytest.raises(ValueError):
+            validate_config_update(bad)

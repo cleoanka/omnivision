@@ -97,7 +97,12 @@ def get_config(request: Request) -> dict:
 
 @router.post("/config")
 def update_config(request: Request, body: ConfigUpdate) -> dict:
-    merged = _pipeline(request).apply_config(body.data)
+    try:
+        merged = _pipeline(request).apply_config(body.data)
+    except ValueError as exc:
+        return JSONResponse(
+            status_code=400, content={"status": "error", "message": str(exc)}
+        )
     return {"status": "ok", "config": merged}
 
 
