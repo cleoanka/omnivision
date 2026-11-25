@@ -7,11 +7,11 @@ Tüm /api/* uçları burada. Pipeline nesnesine request.app.state.pipeline
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from core.detection import COCO_CLASSES
 
@@ -23,6 +23,10 @@ def _pipeline(request: Request):
 
 
 # ----- modeller (request gövdeleri) ------------------------------------------
+
+# Normalize koordinat (0..1) ve [x, y] noktası
+Unit = Annotated[float, Field(ge=0.0, le=1.0)]
+Point = Annotated[list[Unit], Field(min_length=2, max_length=2)]
 
 
 class ConfigUpdate(BaseModel):
@@ -41,31 +45,34 @@ class ClassFilter(BaseModel):
 
 
 class ZoneCreate(BaseModel):
-    points: list[list[float]]
+    points: list[Point] = Field(min_length=3)
     name: str = ""
-    threshold: int = 5
+    threshold: int = Field(default=5, ge=0)
 
 
 class ZoneImport(BaseModel):
-    zones: list[dict]
+    # Her öğe ZoneCreate gibi doğrulanır (export'taki id/count gibi ek
+    # alanlar yok sayılır); bozuk bir zone tüm zone sayımını bozmasın.
+    zones: list[ZoneCreate]
 
 
 class LineConfig(BaseModel):
-    x1: float
-    y1: float
-    x2: float
-    y2: float
+    x1: Unit
+    y1: Unit
+    x2: Unit
+    y2: Unit
 
 
 class SpeedConfig(BaseModel):
-    line_a_y: float | None = None
-    line_b_y: float | None = None
-    real_distance_meters: float | None = None
+    line_a_y: Unit | None = None
+    line_b_y: Unit | None = None
+    real_distance_meters: Annotated[float, Field(gt=0)] | None = None
 
 
 class LogExport(BaseModel):
-    minutes: float = 5.0
-    format: str = "json"
+    # Olay günlüğü bellekte tutulur; 24 saatten uzun pencere anlamsız
+    minutes: float = Field(default=5.0, gt=0, le=1440)
+    format: Literal["json", "csv"] = "json"
 
 
 # ----- genel ------------------------------------------------------------------
@@ -164,7 +171,7 @@ def clear_zones(request: Request) -> dict:
 
 @router.post("/zones/import")
 def import_zones(request: Request, body: ZoneImport) -> dict:
-    _pipeline(request).zones.import_zones(body.zones)
+    _pipeline(request).zones.import_zones([z.model_dump() for z in body.zones])
     return {"status": "ok", "zones": _pipeline(request).zones.export()}
 
 
@@ -212,8 +219,7 @@ def snapshot(request: Request) -> dict:
 
 @router.post("/export/log")
 def export_log_endpoint(request: Request, body: LogExport) -> dict:
-    fmt = body.format if body.format in ("json", "csv") else "json"
-    path = _pipeline(request).export_detection_log(body.minutes, fmt)
+    path = _pipeline(request).export_detection_log(body.minutes, body.format)
     return {"status": "ok", "path": path}
 
 
