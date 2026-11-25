@@ -48,7 +48,6 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="OmniVision", version="1.0.0", lifespan=lifespan)
 
 
-
 def _cors_origins(server_cfg: dict) -> list[str]:
     """
     İzinli CORS origin'leri. Varsayılan yalnız yerel dashboard'un kendisi;
