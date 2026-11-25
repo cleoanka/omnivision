@@ -14,6 +14,7 @@ Yaşam döngüsü (lifespan):
 
 from __future__ import annotations
 
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -46,10 +47,25 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="OmniVision", version="1.0.0", lifespan=lifespan)
 
-# Yerel kullanım için CORS açık (tek makinede çalışır)
+
+
+def _cors_origins(server_cfg: dict) -> list[str]:
+    """
+    İzinli CORS origin'leri. Varsayılan yalnız yerel dashboard'un kendisi;
+    '*' herhangi bir web sitesinin kullanıcının tarayıcısı üzerinden
+    /api/* uçlarını (ör. POST /api/config) çağırmasına izin verirdi.
+    config.yaml -> server.cors_origins ile genişletilebilir.
+    """
+    configured = server_cfg.get("cors_origins")
+    if configured:
+        return [str(o) for o in configured]
+    port = int(server_cfg.get("port", 8000))
+    return [f"http://localhost:{port}", f"http://127.0.0.1:{port}"]
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins(config.get("server", {}) or {}),
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -73,7 +89,9 @@ def run() -> None:
     server_cfg = config.get("server", {})
     uvicorn.run(
         app,
-        host=server_cfg.get("host", "0.0.0.0"),
+        # Varsayılan yalnız loopback: API'de kimlik doğrulaması yok. LAN'a
+        # açmak için config.yaml'da server.host ya da OMNIVISION_HOST ayarla.
+        host=os.environ.get("OMNIVISION_HOST") or server_cfg.get("host", "127.0.0.1"),
         port=int(server_cfg.get("port", 8000)),
         log_level="info",
     )

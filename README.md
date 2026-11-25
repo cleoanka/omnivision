@@ -126,6 +126,13 @@ Ardından tarayıcıda:
 http://localhost:8000
 ```
 
+> **Güvenlik:** API'de kimlik doğrulaması yoktur. Sunucu varsayılan olarak
+> yalnız `127.0.0.1`'i dinler ve CORS yalnız `http://localhost:<port>` /
+> `http://127.0.0.1:<port>` origin'lerine izin verir. LAN'dan erişim gerekiyorsa
+> `config.yaml` → `server.host: 0.0.0.0` (veya `OMNIVISION_HOST=0.0.0.0`) ayarla;
+> bu durumda ağdaki herkes dashboard'u ve `/api/*` uçlarını kullanabilir.
+> Başka origin'ler için `server.cors_origins` listesini doldur.
+
 <br/>
 
 ## 📱 iPhone'u Continuity Camera olarak kullanma (macOS 13+)

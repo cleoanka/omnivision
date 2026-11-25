@@ -36,9 +36,13 @@ frame_skip: 1
 export_dir: ~/OmniVision/exports
 
 # HTTP/WebSocket sunucu ayarları
+# API'de kimlik doğrulaması YOK: varsayılan yalnız bu makineden erişim.
+# LAN'a açmak için host: 0.0.0.0 yap (ağdaki herkes kontrol edebilir).
+# cors_origins boşsa yalnız http://localhost:<port> ve http://127.0.0.1:<port>.
 server:
-  host: 0.0.0.0
+  host: 127.0.0.1
   port: 8000
+  cors_origins: []
 
 # JPEG yayın kalitesi (1-100). Düşürmek bant genişliği azaltır.
 jpeg_quality: 80
