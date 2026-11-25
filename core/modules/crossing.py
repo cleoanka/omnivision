@@ -10,6 +10,8 @@ Koordinatlar normalize (0..1).
 
 from __future__ import annotations
 
+import time
+
 from ..detection import Detection
 
 
@@ -31,6 +33,8 @@ class CrossingModule:
         self.count_b_to_a = 0
         # track_id -> son işaret (taraf)
         self._last_side: dict[int, float] = {}
+        # track_id -> son görülme zamanı (monotonic); bayat track temizliği için
+        self._last_seen: dict[int, float] = {}
         self.last_error: str | None = None
 
     def configure(self, line: dict | None = None) -> None:
@@ -46,9 +50,11 @@ class CrossingModule:
         self.count_a_to_b = 0
         self.count_b_to_a = 0
         self._last_side.clear()
+        self._last_seen.clear()
 
     def update(self, detections: list[Detection], frame_shape: tuple[int, int]) -> None:
         try:
+            now = time.monotonic()
             h, w = frame_shape[:2]
             for det in detections:
                 if det.track_id is None:
@@ -63,6 +69,14 @@ class CrossingModule:
                     elif prev > 0 and s < 0:
                         self.count_b_to_a += 1
                 self._last_side[det.track_id] = s
+                self._last_seen[det.track_id] = now
+
+            # 3 sn'dir görünmeyen track'leri unut; aksi halde ByteTrack'in her
+            # yeni objeye verdiği ID'ler uzun yayınlarda belleği şişirir.
+            stale = [tid for tid, ts in self._last_seen.items() if now - ts > 3.0]
+            for tid in stale:
+                self._last_side.pop(tid, None)
+                self._last_seen.pop(tid, None)
         except Exception as exc:
             self.last_error = str(exc)
 

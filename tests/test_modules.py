@@ -118,3 +118,21 @@ def test_trails_accumulate_normalized_positions():
     # normalize: ilk x = 100/1280
     assert abs(trails[9][0][0] - 100 / 1280) < 1e-6
     assert t.active_count() == 1
+
+
+def test_crossing_forgets_stale_tracks(monkeypatch):
+    import core.modules.crossing as crossing_mod
+
+    clock = [100.0]
+    monkeypatch.setattr(crossing_mod.time, "monotonic", lambda: clock[0])
+    c = CrossingModule()
+    for tid in range(50):
+        c.update([_det(640, 200, track_id=tid)], SHAPE)
+    assert len(c._last_side) == 50
+    # 3 sn'den uzun süre sonra yalnızca yeni track kalmalı
+    clock[0] += 5.0
+    c.update([_det(640, 200, track_id=999)], SHAPE)
+    assert set(c._last_side) == {999}
+    assert set(c._last_seen) == {999}
+    c.reset()
+    assert c._last_side == {} and c._last_seen == {}
