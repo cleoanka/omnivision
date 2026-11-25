@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from core.config import Config
-from core.pipeline import validate_config_update
+from core.pipeline import Pipeline, validate_config_update
 
 SAMPLE = """
 model: yolo26x.pt
@@ -65,3 +65,15 @@ def test_validate_config_update_allowlist():
     ):
         with pytest.raises(ValueError):
             validate_config_update(bad)
+
+
+def test_pipeline_apply_config_rejects_before_persisting(tmp_path):
+    # Kamera/model açmadan yalnız config'i taşıyan bir Pipeline; reddedilen
+    # güncelleme diske hiç yazılmamalı (export_dir/model yolu kalıcılaşmasın).
+    path = _write_cfg(tmp_path)
+    p = Pipeline.__new__(Pipeline)
+    p.config = Config(path)
+    for bad in ({"export_dir": "/tmp/x"}, {"model": "../evil.pt"}):
+        with pytest.raises(ValueError):
+            p.apply_config(bad)
+    assert path.read_text(encoding="utf-8") == SAMPLE
